@@ -1,0 +1,19 @@
+# ~/.config/starship.toml — managed by devops-setup
+# Presets: `starship preset --list`   Docs: https://starship.rs/config/
+
+# Show user@host only over SSH or as root (Starship default).
+# To always show them, uncomment:
+# [username]
+# show_always = true
+# format = "[$user]($style)@"
+# [hostname]
+# ssh_only = false
+# format = "[$hostname]($style) "
+
+# Show the current Kubernetes context/namespace (off by default in Starship)
+[kubernetes]
+disabled = false
+format = '[⎈ $context( \($namespace\))]($style) '
+
+[cmd_duration]
+min_time = 2000

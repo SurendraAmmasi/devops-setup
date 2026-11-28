@@ -1,0 +1,71 @@
+# =============================================================================
+#  ~/.zshrc  —  managed by devops-setup (config/zshrc)
+#  Works on both WSL and regular Ubuntu. Every tool is optional: lines for
+#  tools that aren't installed are skipped automatically.
+# =============================================================================
+
+# ---------- Oh My Zsh + plugins ----------
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME=""                                   # Starship draws the prompt
+fpath+=("$ZSH/custom/plugins/zsh-completions/src")
+plugins=(
+  git docker docker-compose kubectl helm terraform aws ansible sudo
+  fzf-tab                    # Tab → fuzzy menu of completions
+  zsh-autosuggestions        # grey suggestion from history, accept with →
+  zsh-syntax-highlighting    # must stay last
+)
+source "$ZSH/oh-my-zsh.sh"
+
+# ---------- PATH and editor ----------
+export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
+export EDITOR=nvim VISUAL=nvim KUBE_EDITOR=nvim
+
+# ---------- History (autosuggestions learn from it) ----------
+HISTSIZE=100000; SAVEHIST=100000; HISTFILE=~/.zsh_history
+setopt SHARE_HISTORY HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE HIST_REDUCE_BLANKS
+
+# ---------- Autocomplete behaviour ----------
+ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+bindkey '^ ' autosuggest-accept                          # Ctrl+Space accepts suggestion
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'   # case-insensitive
+zstyle ':completion:*:descriptions' format '[%d]'
+zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --color=always $realpath 2>/dev/null || ls -1 $realpath'
+
+# ---------- Tool integrations (each only if installed) ----------
+has() { command -v "$1" >/dev/null 2>&1; }
+has mise      && eval "$(mise activate zsh)"
+has fzf       && source <(fzf --zsh) 2>/dev/null           # Ctrl+R history, Ctrl+T files
+has zoxide    && eval "$(zoxide init zsh)"                 # z <part-of-dir>
+has starship  && eval "$(starship init zsh)"
+has kubectl   && source <(kubectl completion zsh)
+has helm      && source <(helm completion zsh)
+autoload -U +X bashcompinit && bashcompinit
+has aws_completer && complete -C aws_completer aws
+has terraform && complete -o nospace -C "$(command -v terraform)" terraform
+
+# ---------- Aliases ----------
+alias vim=nvim vi=nvim v=nvim
+has eza && alias ls='eza --icons --group-directories-first' ll='eza -lah --icons --git' lt='eza --tree --level=2 --icons'
+has bat && alias cat='bat --paging=never'
+alias k=kubectl kgp='kubectl get pods' kgs='kubectl get svc' kctx=kubectx kns=kubens
+alias tf=terraform tfi='terraform init' tfp='terraform plan' tfa='terraform apply'
+alias d=docker dc='docker compose' lg=lazygit
+compdef k=kubectl 2>/dev/null
+
+# ---------- WSL only: Windows helpers (Windows PATH is turned off for speed) ----------
+if [[ -n "$WSL_DISTRO_NAME" ]]; then
+  alias explorer='/mnt/c/Windows/explorer.exe'
+  alias open='/mnt/c/Windows/explorer.exe'
+  alias clip='/mnt/c/Windows/System32/clip.exe'
+  code() {
+    local winuser
+    winuser="$(/mnt/c/Windows/System32/cmd.exe /c 'echo %USERNAME%' 2>/dev/null | tr -d '\r')"
+    "/mnt/c/Users/$winuser/AppData/Local/Programs/Microsoft VS Code/bin/code" "$@"
+  }
+else
+  has xdg-open && alias open='xdg-open'
+fi
+
+# ---------- Personal additions ----------
+# Put machine-specific settings in ~/.zshrc.local (not overwritten by setup)
+[[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
