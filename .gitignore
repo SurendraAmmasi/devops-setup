@@ -1,0 +1,6 @@
+*.pem
+id_*
+!*.pub
+.env
+credentials
+*.bak-*

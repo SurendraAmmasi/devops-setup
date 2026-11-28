@@ -9,6 +9,7 @@
 #    ./setup.sh --list          show the steps and what each installs
 #    ./setup.sh --only zsh,neovim
 #    ./setup.sh --skip docker,cloud
+#    TIMEZONE=Asia/Kolkata ./setup.sh
 #
 #  Safe to re-run: steps check what's already there. Existing config files
 #  are backed up as <file>.bak-<timestamp> before being replaced.
@@ -18,9 +19,12 @@ set -euo pipefail
 # ----------------------------- configuration ---------------------------------
 # DevOps CLIs installed per-user through mise (latest versions).
 # Pin with e.g. "kubectl@1.35". Add "go", "kind", "opentofu", etc. if you want them.
-MISE_TOOLS="${MISE_TOOLS:-kubectl helm k9s kubectx stern terraform yq lazygit tree-sitter}"
+MISE_TOOLS="${MISE_TOOLS:-kubectl helm k9s kubectx kubens stern terraform yq lazygit tree-sitter}"
 
 # LazyVim language packs (see :LazyExtras inside Neovim for the full list)
+# Timezone set in the "base" step (list: timedatectl list-timezones). Empty = leave as is.
+TIMEZONE="${TIMEZONE-Asia/Kolkata}"
+
 NVIM_EXTRAS="${NVIM_EXTRAS:-lang.docker lang.yaml lang.helm lang.terraform lang.ansible lang.json lang.toml lang.markdown lang.python}"
 
 STEPS=(base cli wsl zsh tools docker cloud neovim dotfiles font git)
@@ -56,7 +60,7 @@ esac
 # ------------------------------ step catalogue -------------------------------
 describe() {
   case "$1" in
-    base)     echo "System update + build tools, git, curl, jq, tmux, btop, network tools, Python/pipx, Node.js" ;;
+    base)     echo "System update + build tools, git, curl, jq, tmux, btop, network tools, Python/pipx, Node.js; timezone ${TIMEZONE:-unchanged}" ;;
     cli)      echo "Modern CLI: ripgrep, fd, bat, eza, fzf, zoxide" ;;
     wsl)      echo "WSL only: /etc/wsl.conf (systemd on, Windows PATH off for fast completion)" ;;
     zsh)      echo "zsh + Oh My Zsh + autosuggestions, syntax-highlighting, completions, fzf-tab + Starship prompt" ;;
@@ -64,8 +68,8 @@ describe() {
     docker)   echo "Docker Engine + compose + buildx (skip if you use Docker Desktop)" ;;
     cloud)    echo "AWS CLI v2 + Ansible (pipx)" ;;
     neovim)   echo "Neovim (latest stable) + LazyVim + extras: $NVIM_EXTRAS" ;;
-    dotfiles) echo "Install config/zshrc → ~/.zshrc and config/starship.toml → ~/.config/starship.toml" ;;
-    font)     echo "JetBrainsMono Nerd Font (native: installed to ~/.local/share/fonts; WSL: instructions for Windows)" ;;
+    dotfiles) echo "Install config/zshrc → ~/.zshrc, config/starship.toml → ~/.config/starship.toml, skip_global_compinit in ~/.zshenv" ;;
+    font)     echo "JetBrainsMono Nerd Font (desktop Ubuntu: installed; WSL/servers: instructions for your local terminal)" ;;
     git)      echo "git user.name/email + defaults, ed25519 SSH key if none exists" ;;
   esac
 }
@@ -111,12 +115,22 @@ step_base() {
   apt_install build-essential ca-certificates curl wget gnupg unzip zip tar xz-utils \
               git git-lfs jq tree htop btop tmux shellcheck man-db \
               dnsutils iputils-ping net-tools netcat-openbsd traceroute whois openssh-client rsync \
-              python3 python3-pip python3-venv pipx nodejs npm fontconfig
+              python3 python3-pip python3-venv pipx nodejs npm fontconfig tzdata
   if [[ $IS_WSL == 0 ]]; then
     apt_install xclip wl-clipboard || warn "clipboard tools not installed"
   fi
   mkdir -p "$HOME/.local/bin"
   ok "core packages installed"
+  if [[ -n "$TIMEZONE" ]]; then
+    if [[ -f "/usr/share/zoneinfo/$TIMEZONE" ]]; then
+      # works with or without systemd (WSL before its first restart)
+      sudo ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
+      echo "$TIMEZONE" | sudo tee /etc/timezone >/dev/null
+      ok "timezone: $TIMEZONE ($(date +%H:%M))"
+    else
+      warn "unknown timezone '$TIMEZONE' – skipped"
+    fi
+  fi
 }
 
 step_cli() {
@@ -281,6 +295,10 @@ step_dotfiles() {
   backup "$HOME/.zshrc"
   install -m 0644 "$CONFIG_DIR/zshrc" "$HOME/.zshrc"
   ok "~/.zshrc"
+  # Ubuntu's /etc/zsh/zshrc runs its own compinit; Oh My Zsh already does it.
+  # Skipping the global one avoids a second completion cache and slower startup.
+  grep -qs "skip_global_compinit" "$HOME/.zshenv" || echo "skip_global_compinit=1" >> "$HOME/.zshenv"
+  ok "$HOME/.zshenv (skip_global_compinit)"
   mkdir -p "$HOME/.config"
   backup "$HOME/.config/starship.toml"
   install -m 0644 "$CONFIG_DIR/starship.toml" "$HOME/.config/starship.toml"
@@ -294,6 +312,11 @@ step_font() {
     info "  1. Download JetBrainsMono from https://www.nerdfonts.com/font-downloads"
     info "  2. Extract, select all .ttf files → right-click → Install"
     info "  3. Windows Terminal → Settings → Ubuntu → Appearance → Font face → JetBrainsMono Nerd Font"
+    return
+  fi
+  if [[ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && ! has gnome-shell && ! has plasmashell; then
+    info "No desktop detected (server/SSH): fonts are drawn by the terminal on the machine you"
+    info "connect FROM – install JetBrainsMono Nerd Font there (nerdfonts.com) and select it."
     return
   fi
   local dir="$HOME/.local/share/fonts/JetBrainsMonoNerd"
@@ -348,7 +371,7 @@ step_git() {
 [[ "${ID:-}" == "ubuntu" ]] || warn "This is $PRETTY_NAME – the script targets Ubuntu and may need tweaks."
 
 echo "devops-setup on $PRETTY_NAME ($ENV_NAME, $(uname -m))"
-sudo -v
+sudo -n true 2>/dev/null || sudo -v   # passwordless sudo (EC2, cloud images) skips the prompt
 
 DONE=()
 for s in "${STEPS[@]}"; do

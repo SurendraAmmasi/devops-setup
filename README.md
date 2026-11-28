@@ -11,6 +11,7 @@ The script detects whether it's running on WSL and adjusts. Every step is option
 ```
 devops-setup/
 ├── setup.sh                 # the installer (run ./setup.sh --help)
+├── verify.sh                # checks the result: PASS / WARN / FAIL
 ├── README.md
 └── config/                  # plain config files – edit these to customise
     ├── zshrc                → ~/.zshrc
@@ -65,6 +66,7 @@ You can override the tool lists with environment variables:
 ```bash
 MISE_TOOLS="kubectl helm k9s kind go" ./setup.sh --only tools
 NVIM_EXTRAS="lang.yaml lang.terraform lang.go" ./setup.sh --only neovim
+TIMEZONE="Europe/London" ./setup.sh --only base     # default Asia/Kolkata; TIMEZONE="" leaves it alone
 ```
 
 ---
@@ -73,7 +75,7 @@ NVIM_EXTRAS="lang.yaml lang.terraform lang.go" ./setup.sh --only neovim
 
 | Step | Installs / changes | WSL | Native |
 |---|---|:-:|:-:|
-| `base` | `apt upgrade`; build-essential, git, git-lfs, curl, wget, unzip, jq, tree, htop, btop, tmux, shellcheck; network tools (dig, ping, netstat, nc, traceroute, whois, rsync); Python 3, pipx, Node.js/npm. On native Ubuntu also xclip and wl-clipboard for the clipboard | ✓ | ✓ |
+| `base` | `apt upgrade`; build-essential, git, git-lfs, curl, wget, unzip, jq, tree, htop, btop, tmux, shellcheck; network tools (dig, ping, netstat, nc, traceroute, whois, rsync); Python 3, pipx, Node.js/npm. On native Ubuntu also xclip and wl-clipboard for the clipboard. Sets the timezone (default `Asia/Kolkata`; WSL starts on UTC) | ✓ | ✓ |
 | `cli` | ripgrep (`rg`), fd, bat, eza, fzf, zoxide (adds `fd`/`bat` symlinks in `~/.local/bin`) | ✓ | ✓ |
 | `wsl` | `/etc/wsl.conf`: `systemd=true`, `appendWindowsPath=false` (fast tab-completion) | ✓ | skipped |
 | `zsh` | zsh (made the default shell), Oh My Zsh, zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions, fzf-tab, Starship | ✓ | ✓ |
@@ -81,8 +83,8 @@ NVIM_EXTRAS="lang.yaml lang.terraform lang.go" ./setup.sh --only neovim
 | `docker` | Docker Engine, compose and buildx from docker.com (falls back to Ubuntu's `docker.io` if docker.com has no packages for this release); adds you to the `docker` group | ✓ | ✓ |
 | `cloud` | AWS CLI v2 (`/usr/local/bin/aws`), Ansible via pipx | ✓ | ✓ |
 | `neovim` | Latest stable Neovim in `/opt/nvim`, LazyVim starter, language packs (docker, yaml, helm, terraform, ansible, json, toml, markdown, python), Bash LSP, clipboard setup | ✓ | ✓ |
-| `dotfiles` | Copies `config/zshrc` and `config/starship.toml` into place | ✓ | ✓ |
-| `font` | JetBrainsMono Nerd Font: installed on native Ubuntu; on WSL, prints the steps for installing it on Windows | instructions | ✓ |
+| `dotfiles` | Copies `config/zshrc` and `config/starship.toml` into place; adds `skip_global_compinit=1` to `~/.zshenv` | ✓ | ✓ |
+| `font` | JetBrainsMono Nerd Font: installed on desktop Ubuntu; on WSL or a server reached over SSH (e.g. EC2), prints the steps for installing it on the computer you connect from | instructions | ✓ (desktop) |
 | `git` | Asks for your git name and email; sets `init.defaultBranch main`, `core.editor nvim` and `pull.rebase false`; creates an ed25519 SSH key if you don't have one | ✓ | ✓ |
 
 **Disk:** about 2.5–3 GB on top of the base system. **Background services:** only the Docker daemon. To stop it starting automatically, run `sudo systemctl disable docker`, then use `sudo systemctl start docker` when you need it.
@@ -120,6 +122,8 @@ aws configure          # or: aws configure sso
 ---
 
 ## Verify
+
+Run `bash verify.sh` (after restarting WSL or logging in again). It checks every step and prints PASS/WARN/FAIL with a total. Or check by hand:
 
 ```bash
 echo $SHELL                       # /usr/bin/zsh
@@ -205,6 +209,8 @@ docker system prune -a                   # reclaim space from old images
 | `:checkhealth` shows lots of warnings | Look only for **ERROR** under `lazyvim`, `mason`, `nvim-treesitter` and `vim.lsp`. Provider (perl/ruby/node/python) warnings and missing languages like `cargo`, `php` or `java` can be ignored |
 | `code` / `explorer.exe` not found (WSL) | The Windows PATH is turned off for speed. Use the `code`, `open` and `explorer` aliases in `~/.zshrc` |
 | A mise tool failed | `mise use -g <tool>` to retry; `mise ls` shows what's installed |
+| `mv: cannot stat …/.zcompdump-….zwc` when a terminal opens | Harmless, and only happens while zsh rebuilds its completion cache. It stops after 2–3 starts. Make sure `~/.zshenv` contains `skip_global_compinit=1` |
+| Times are 5½ hours off / UTC | `sudo timedatectl set-timezone Asia/Kolkata` (or rerun `./setup.sh --only base`) |
 | Docker step: no packages for this Ubuntu release | The script falls back to Ubuntu's `docker.io` automatically |
 
 Undo the shell change: `chsh -s /bin/bash`. Restore a config: `cp ~/.zshrc.bak-<timestamp> ~/.zshrc`.

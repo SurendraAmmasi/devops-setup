@@ -37,8 +37,7 @@ has mise      && eval "$(mise activate zsh)"
 has fzf       && source <(fzf --zsh) 2>/dev/null           # Ctrl+R history, Ctrl+T files
 has zoxide    && eval "$(zoxide init zsh)"                 # z <part-of-dir>
 has starship  && eval "$(starship init zsh)"
-has kubectl   && source <(kubectl completion zsh)
-has helm      && source <(helm completion zsh)
+# kubectl / helm / docker completions come from the Oh My Zsh plugins above
 autoload -U +X bashcompinit && bashcompinit
 has aws_completer && complete -C aws_completer aws
 has terraform && complete -o nospace -C "$(command -v terraform)" terraform
