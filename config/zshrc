@@ -67,4 +67,4 @@ fi
 
 # ---------- Personal additions ----------
 # Put machine-specific settings in ~/.zshrc.local (not overwritten by setup)
-[[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
+if [[ -f ~/.zshrc.local ]]; then source ~/.zshrc.local; fi

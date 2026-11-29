@@ -21,12 +21,14 @@ set -euo pipefail
 # Pin with e.g. "kubectl@1.35". Add "go", "kind", "opentofu", etc. if you want them.
 MISE_TOOLS="${MISE_TOOLS:-kubectl helm k9s kubectx kubens stern terraform yq lazygit tree-sitter}"
 
-# LazyVim language packs (see :LazyExtras inside Neovim for the full list)
 # Timezone set in the "base" step (list: timedatectl list-timezones). Empty = leave as is.
 TIMEZONE="${TIMEZONE-Asia/Kolkata}"
 
-NVIM_EXTRAS="${NVIM_EXTRAS:-lang.docker lang.yaml lang.helm lang.terraform lang.ansible lang.json lang.toml lang.markdown lang.python}"
+# LazyVim extras (see :LazyExtras inside Neovim for the full list)
+NVIM_EXTRAS="${NVIM_EXTRAS:-lang.docker lang.yaml lang.helm lang.terraform lang.ansible lang.json lang.toml lang.markdown lang.python ai.claudecode}"
 
+# Order matters: "dotfiles" must run after "zsh" so config/zshrc ends up in ~/.zshrc
+# once Oh My Zsh is installed.
 STEPS=(base cli wsl zsh tools docker cloud neovim dotfiles font git)
 # -----------------------------------------------------------------------------
 
@@ -168,8 +170,9 @@ step_zsh() {
   log "zsh: shell, Oh My Zsh, plugins, Starship"
   has zsh || apt_install zsh
   if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
+    # the empty "" is $0 for sh -c; --keep-zshrc stops the installer replacing ~/.zshrc
     RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
-      sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+      sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --keep-zshrc
   fi
   local zc="$HOME/.oh-my-zsh/custom/plugins" repo
   for repo in zsh-users/zsh-autosuggestions zsh-users/zsh-syntax-highlighting \
@@ -260,16 +263,21 @@ step_neovim() {
     rm -rf "$cfg/.git"
   fi
 
-  # Enable language extras in lazy.lua, right after the LazyVim core import
-  # (LazyVim requires: core → extras → your plugins).
+  # Enable extras in lazy.lua, right after the LazyVim core import
+  # (LazyVim requires: core → extras → your plugins). The starter is cloned above.
   local lazy="$cfg/lua/config/lazy.lua"
-  if [[ -f "$lazy" ]] && ! grep -q "devops-setup extras" "$lazy"; then
+  local core='import = "lazyvim.plugins"'
+  if [[ ! -f "$lazy" ]]; then
+    warn "$lazy not found – extras not enabled; use :LazyExtras inside nvim"
+  elif grep -q "devops-setup extras" "$lazy"; then
+    ok "extras block already in lazy.lua"
+  else
     local block="    -- devops-setup extras (edit here or use :LazyExtras)"
     local e
     for e in $NVIM_EXTRAS; do block+=$'\n'"    { import = \"lazyvim.plugins.extras.$e\" },"; done
-    if grep -q 'import = "lazyvim.plugins" *}' "$lazy"; then
+    if grep -qF "$core" "$lazy"; then
       backup "$lazy"
-      BLK="$block" awk '{ print } !done && /import = "lazyvim.plugins" *}/ { print ENVIRON["BLK"]; done=1 }' \
+      BLK="$block" CORE="$core" awk '{ print } !done && index($0, ENVIRON["CORE"]) { print ENVIRON["BLK"]; done=1 }' \
         "$lazy" > "$lazy.tmp" && mv "$lazy.tmp" "$lazy"
       ok "extras enabled: $NVIM_EXTRAS"
     else

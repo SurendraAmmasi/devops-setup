@@ -70,7 +70,26 @@ if has nvim; then
   [[ "$(printf '%s\n0.11.2\n' "$v" | sort -V | head -1)" == 0.11.2 ]] && P "nvim $v (LazyVim needs ≥ 0.11.2)" || F "nvim $v is too old"
 fi
 check "LazyVim config present"                 '[[ -f ~/.config/nvim/lua/config/lazy.lua ]]'
-check "language extras in lazy.lua (correct order)" 'grep -q "devops-setup extras" ~/.config/nvim/lua/config/lazy.lua'
+lazy_lua=~/.config/nvim/lua/config/lazy.lua
+extras_dir=~/.local/share/nvim/lazy/LazyVim/lua/lazyvim/plugins/extras
+if [[ -f "$lazy_lua" ]]; then
+  # active (non-comment) lazyvim.plugins.extras.* imports, e.g. lang.docker → lang/docker.lua
+  mapfile -t extras < <(grep -vE '^[[:space:]]*--' "$lazy_lua" \
+    | grep -oE 'lazyvim\.plugins\.extras\.[A-Za-z0-9_.-]+' | sed 's/^lazyvim\.plugins\.extras\.//' | sort -u)
+  if (( ${#extras[@]} == 0 )); then
+    W "no lazyvim.plugins.extras.* imports in lazy.lua"
+  elif [[ ! -d "$extras_dir" ]]; then
+    F "LazyVim not installed – can't check ${#extras[@]} extras in lazy.lua"
+  else
+    missing=()
+    for e in "${extras[@]}"; do
+      f="$extras_dir/${e//.//}"
+      [[ -f "$f.lua" || -f "$f/init.lua" ]] || missing+=("$e")
+    done
+    if (( ${#missing[@]} == 0 )); then P "all ${#extras[@]} extras in lazy.lua exist in LazyVim"
+    else F "extras in lazy.lua with no LazyVim file: ${missing[*]}"; fi
+  fi
+fi
 check "no extras imported from lua/plugins"    '! grep -rq --exclude=example.lua "lazyvim.plugins.extras" ~/.config/nvim/lua/plugins'
 check "plugins installed (lazy.nvim)"          '[[ -d ~/.local/share/nvim/lazy/LazyVim ]]'
 nerr="$(timeout 60 nvim --headless "+qa" 2>&1)"
